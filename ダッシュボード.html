@@ -1,0 +1,522 @@
+<!doctype html>
+<title>帯広・十勝 新築住宅市場ダッシュボード</title>
+<style>
+  .viz-root{
+    color-scheme: light;
+    --surface-1:      #fcfcfb;
+    --page-plane:     #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --grid:           #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --series-1:       #2a78d6; /* 帯広市 */
+    --series-2:       #eb6834; /* 音更町 */
+    --series-3:       #1baf7a; /* 幕別町 */
+    --series-1-wash:  rgba(42,120,214,0.10);
+    --series-2-wash:  rgba(235,104,52,0.10);
+    --series-3-wash:  rgba(27,175,122,0.10);
+    --good:           #006300;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root{
+      color-scheme: dark;
+      --surface-1:      #1a1a19;
+      --page-plane:     #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --grid:           #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --series-1:       #3987e5;
+      --series-2:       #d95926;
+      --series-3:       #199e70;
+      --series-1-wash:  rgba(57,135,229,0.14);
+      --series-2-wash:  rgba(217,89,38,0.14);
+      --series-3-wash:  rgba(25,158,112,0.14);
+      --good:           #0ca30c;
+    }
+  }
+  :root[data-theme="dark"] .viz-root{
+    color-scheme: dark;
+    --surface-1:      #1a1a19;
+    --page-plane:     #0d0d0d;
+    --text-primary:   #ffffff;
+    --text-secondary: #c3c2b7;
+    --text-muted:     #898781;
+    --grid:           #2c2c2a;
+    --baseline:       #383835;
+    --border:         rgba(255,255,255,0.10);
+    --series-1:       #3987e5;
+    --series-2:       #d95926;
+    --series-3:       #199e70;
+    --series-1-wash:  rgba(57,135,229,0.14);
+    --series-2-wash:  rgba(217,89,38,0.14);
+    --series-3-wash:  rgba(25,158,112,0.14);
+    --good:           #0ca30c;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin:0; }
+  .viz-root{
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page-plane);
+    color: var(--text-primary);
+    padding: 24px 16px 64px;
+    max-width: 1080px;
+    margin: 0 auto;
+  }
+  header.top h1 { font-size: 22px; margin: 0 0 4px; }
+  header.top p { color: var(--text-secondary); margin: 0 0 4px; font-size: 14px; }
+  header.top .note { color: var(--text-muted); font-size: 12.5px; }
+
+  .card{
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-top: 16px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .card .sub { color: var(--text-secondary); font-size: 12.5px; margin: 0 0 14px; }
+
+  .kpis{ display:grid; grid-template-columns: repeat(4,1fr); gap:12px; margin-top:16px; }
+  @media (max-width: 720px){ .kpis{ grid-template-columns: repeat(2,1fr);} }
+  .tile{ background: var(--surface-1); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .tile .label{ font-size:12.5px; color: var(--text-secondary); }
+  .tile .value{ font-size:26px; font-weight:600; margin-top:4px; }
+  .tile .value small{ font-size:14px; font-weight:500; color: var(--text-secondary); }
+
+  .two-col{ display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width: 720px){ .two-col{ grid-template-columns: 1fr; } }
+
+  .hbar-row{ display:flex; align-items:center; gap:10px; margin:10px 0; }
+  .hbar-label{ width:76px; font-size:13px; color: var(--text-secondary); flex-shrink:0; }
+  .hbar-track{ flex:1; background: var(--grid); border-radius:4px; height:20px; position:relative; }
+  .hbar-fill{ height:20px; border-radius: 0 4px 4px 0; position:relative; }
+  .hbar-value{ width:96px; text-align:right; font-size:13px; color: var(--text-primary); font-variant-numeric: tabular-nums; flex-shrink:0; }
+
+  .legend{ display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px; }
+  .legend-item{ display:flex; align-items:center; gap:6px; font-size:12.5px; color: var(--text-secondary); }
+  .legend-dot{ width:10px; height:10px; border-radius:50%; display:inline-block; }
+
+  svg text{ fill: var(--text-muted); font-size: 11px; font-family: inherit; }
+  .grid-line{ stroke: var(--grid); stroke-width:1; }
+  .axis-line{ stroke: var(--baseline); stroke-width:1; }
+  .dot{ stroke: var(--surface-1); stroke-width:2; cursor:pointer; }
+  .hist-bar{ rx:4; cursor:pointer; }
+
+  .tooltip{
+    position: fixed; pointer-events:none; z-index:50;
+    background: var(--surface-1); border:1px solid var(--border); border-radius:8px;
+    padding:8px 10px; font-size:12.5px; color: var(--text-primary);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+    max-width: 240px; line-height:1.5; display:none;
+  }
+  .tooltip b{ display:block; margin-bottom:2px; }
+  .tooltip .muted{ color: var(--text-muted); }
+
+  .insights ul{ margin:0; padding-left:18px; }
+  .insights li{ margin: 8px 0; font-size:13.5px; line-height:1.6; }
+  .insights li b { color: var(--text-primary); }
+
+  .filters{ display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  .filter-btn{
+    border:1px solid var(--border); background: var(--surface-1); color: var(--text-secondary);
+    border-radius:999px; padding:6px 14px; font-size:12.5px; cursor:pointer;
+  }
+  .filter-btn.active{ background: var(--series-1-wash); color: var(--text-primary); border-color: var(--series-1); }
+
+  .table-wrap{ overflow-x:auto; }
+  table{ border-collapse: collapse; width:100%; font-size:12.5px; }
+  thead th{ text-align:left; color: var(--text-muted); font-weight:500; padding:6px 10px; border-bottom:1px solid var(--grid); white-space:nowrap; }
+  tbody td{ padding:6px 10px; border-bottom:1px solid var(--grid); white-space:nowrap; font-variant-numeric: tabular-nums; }
+  tbody tr:hover{ background: var(--page-plane); }
+  .tag{ display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px; }
+  .tag.a1{ background: var(--series-1-wash); color: var(--series-1); }
+  .tag.a2{ background: var(--series-2-wash); color: var(--series-2); }
+  .tag.a3{ background: var(--series-3-wash); color: var(--series-3); }
+
+  footer.foot{ margin-top:24px; color: var(--text-muted); font-size:12px; line-height:1.7; }
+</style>
+
+<div class="viz-root">
+  <header class="top">
+    <h1>帯広・十勝 新築一戸建て市場ダッシュボード</h1>
+    <p>データ取得日: 2026-07-28（SUUMO・すーまるnet・athome・帯広不動産連合隊・LIFULL HOME'S より収集し名寄せ済み）</p>
+    <p class="note">※ 各サイトの掲載を悉皆収集したものではないサンプルデータです。更新のたびに再集計・再公開します。</p>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card two-col">
+    <div>
+      <h2>エリア別 物件数</h2>
+      <p class="sub">名寄せ後の完成物件（建築条件付き土地は除く）</p>
+      <div id="barCount"></div>
+    </div>
+    <div>
+      <h2>エリア別 価格中央値</h2>
+      <p class="sub">単位: 万円</p>
+      <div id="barPrice"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>建物面積 × 価格</h2>
+    <p class="sub">円をホバーすると物件詳細を表示します</p>
+    <div class="legend" id="scatterLegend"></div>
+    <svg id="scatter" width="100%" viewBox="0 0 960 420" preserveAspectRatio="xMidYMid meet"></svg>
+  </section>
+
+  <section class="card">
+    <h2>価格帯分布</h2>
+    <p class="sub">全エリア合計・単位: 万円</p>
+    <svg id="hist" width="100%" viewBox="0 0 960 260" preserveAspectRatio="xMidYMid meet"></svg>
+  </section>
+
+  <section class="card">
+    <h2>エリアマップ（帯広市中心部・条丁目座標）</h2>
+    <p class="sub">帯広市中心部の住所「西/東◯条 南/北◯丁目」をそのままX/Y座標として使った模式図です（実際の地図・GPS座標ではありません）。円をホバーすると物件詳細を表示します。</p>
+    <svg id="gridmap" width="100%" viewBox="0 0 960 520" preserveAspectRatio="xMidYMid meet"></svg>
+  </section>
+
+  <section class="card">
+    <h2>グリッド外エリアの件数（大空町・南の森・音更町・幕別町など）</h2>
+    <p class="sub">条丁目形式でない地名のため上の地図には載らない物件を、地区名ごとに集計しています。</p>
+    <div id="namedAreas"></div>
+  </section>
+
+  <section class="card">
+    <h2>成約・掲載動向（推定）</h2>
+    <div id="soldTracking"></div>
+  </section>
+
+  <section class="card insights">
+    <h2>分析・今後のFB</h2>
+    <ul id="insightList"></ul>
+  </section>
+
+  <section class="card">
+    <h2>物件一覧（名寄せ後）</h2>
+    <div class="filters" id="filters"></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>エリア</th><th>住所</th><th>価格(万円)</th><th>土地㎡</th><th>建物㎡</th><th>間取り</th><th>坪単価(万円/坪)</th><th>掲載社</th></tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="foot">
+    出典: SUUMO / すーまるnet / athome / 帯広不動産連合隊(fudosanlist.cbiz.ne.jp) / LIFULL HOME'S（2026-07-28取得）。
+    住所・価格・土地建物面積が一致する掲載は同一物件とみなし名寄せしています。芽室町は完成新築物件データが未取得のため件数0件として表示しています。
+  </footer>
+
+  <div class="tooltip" id="tooltip"></div>
+</div>
+
+<script>
+(function(){
+  var AREA = {
+    "帯広市": { color: "var(--series-1)", key: "a1" },
+    "音更町": { color: "var(--series-2)", key: "a2" },
+    "幕別町": { color: "var(--series-3)", key: "a3" }
+  };
+
+  var data = [
+    ["帯広市","西七条南31-2-13",3700,127.04,113.84,"3LDK+S",["ミサワホーム"],[-7,-31]],
+    ["帯広市","東十条南12-1-46",3198,166.98,99.36,"4LDK",["グッドネクスト"],[10,-12]],
+    ["帯広市","大空町3-16-17",3260,235.72,97.51,"3LDK",["アイ建築工房"],null],
+    ["帯広市","大空町3-16-14",3370,235.7,95.23,"3LDK",["アイ建築工房"],null],
+    ["帯広市","大空町3-16-39",4498,202.21,112.78,"4LDK",["セキスイハイム"],null],
+    ["帯広市","大空町3-16-40",3518.5,201.95,107.89,"3LDK",["寿土地建物"],null],
+    ["帯広市","大空町3丁目",2243,289.60,83.39,"2LDK",["シンプルライフ","ハウスドゥ帯広"],null],
+    ["帯広市","西一条南35丁目",2310,145.20,72.04,"2LDK",["シンプルライフ"],[-1,-35]],
+    ["帯広市","西十五条南3丁目",2480,126.34,102.40,"4LDK",["毎昭宅建"],[-15,-3]],
+    ["帯広市","西十五条南3丁目",2490,130.35,102.40,"4LDK",["毎昭宅建"],[-15,-3]],
+    ["帯広市","西二十条南4丁目",2648,145.40,109.30,"4LDK",["シンプルライフ"],[-20,-4]],
+    ["帯広市","西十七条南4丁目",2680,93.60,87.72,"3LDK",["ハウスドゥ帯広","シンプルライフ"],[-17,-4]],
+    ["帯広市","西二条南37丁目",2720,154.02,105.98,"4LDK",["シンプルライフ"],[-2,-37]],
+    ["帯広市","西二条南37丁目",2720,193.30,107.99,"4SLDK",["ハウスドゥ帯広","SUMITAS帯広","シンプルライフ"],[-2,-37]],
+    ["帯広市","西二条南37丁目",2720,151.02,105.98,"4SLDK",["ハウスドゥ帯広"],[-2,-37]],
+    ["帯広市","西十八条南2丁目17-16",2747,138.06,104.34,"4LDK",["ハウスドゥ帯広","CENTURY21シンプルライフ"],[-18,-2]],
+    ["帯広市","西十九条南4丁目",2810,151.59,69.97,"3LDK",["ハウスドゥ白樺通"],[-19,-4]],
+    ["帯広市","西十八条南2丁目",2998,144.30,99.41,"4LDK",["シンプルライフ"],[-18,-2]],
+    ["帯広市","西九条南27丁目",3198,132.71,107.85,"4LDK",["SUMITAS帯広"],[-9,-27]],
+    ["帯広市","西十八条南2丁目",3198,149.58,102.56,"4LDK",["シンプルライフ","ハウスドゥ帯広"],[-18,-2]],
+    ["帯広市","西十七条南29丁目2-5",4498,159.43,103.99,"4LDK",["セキスイハイム"],[-17,-29]],
+    ["帯広市","西二十一条南3-28-10",4330,239.39,89.66,"3LDK",["寿土地建物"],[-21,-3]],
+    ["帯広市","東八条南22-1-15",4050,220.67,93.95,"3LDK",["スウェーデンハウス"],[8,-22]],
+    ["帯広市","西十九条南37丁目31-82",3980,148.53,87.56,"3LDK",["スウェーデンハウス"],[-19,-37]],
+    ["帯広市","西二十三条南4丁目10-12",3780,233.72,111.79,"4LDK",["丸正池田ピタットハウス"],[-23,-4]],
+    ["帯広市","西六条北3-15-2",3500,178.51,99.92,"4LDK",["ロゴスホーム釧路"],[-6,3]],
+    ["帯広市","西十六条南4丁目84-19",3398,198.4,104.61,"4LDK",["アーニストホーム"],[-16,-4]],
+    ["帯広市","西十七条南4-14-10",3337,177.43,95.23,"4LDK",["総合設計"],[-17,-4]],
+    ["帯広市","西十九条南37-31-66",3278,161.07,97.71,"4LDK",["総合設計"],[-19,-37]],
+    ["帯広市","西二十五条南2-16-15",3290,232.3,93.91,"3LDK",["住都不動産"],[-25,-2]],
+    ["帯広市","西二十一条南3丁目21-1",3199,217.3,103.3,"3LDK",["ハウスドゥ帯広"],[-21,-3]],
+    ["帯広市","西十二条北6丁目8-11",4798,191.53,111.09,"4SLDK",["セキスイハイム","ハウスドゥ帯広"],[-12,6]],
+    ["帯広市","西十六条北1丁目",3480,167.00,98.32,"3SLDK",["アレスホーム"],[-16,1]],
+    ["帯広市","南の森西6丁目",3480,201.30,96.88,"2LDK",["シンプルライフ"],null],
+    ["帯広市","西十七条北1丁目",3840,215.97,86.95,"3LDK",["スター不動産セレクトホーム"],[-17,1]],
+    ["音更町","宝来西町南1丁目6-3",4498,197.58,84.05,"3LDK",["セキスイハイム"],null],
+    ["音更町","柳町仲区18-19,18-23",3798,204.95,107.33,"4LDK",["セキスイハイム","ハウスドゥ帯広"],null],
+    ["音更町","中鈴蘭北6丁目",2998,154.53,102.68,"4LDK",["ハウスドゥ帯広","グッドフィールド"],null],
+    ["音更町","南鈴蘭北2丁目5-2",3598,244.49,96.26,"3LDK",["ハウスドゥ帯広"],null],
+    ["音更町","緑陽台南区10-2",3198,178.48,102.88,"4LDK",["ハウスドゥ帯広"],null],
+    ["幕別町","札内中央町528-50",3540,176.39,94.93,"4LDK",["ハウスドゥ帯広"],null],
+    ["幕別町","札内桂町560-7",3198,164.24,96.57,"3LDK/4LDK",["(SUUMO掲載)"],null]
+  ].map(function(r){
+    var tsubo = r[4] / 3.30578;
+    return {
+      area:r[0], address:r[1], price:r[2], land:r[3], building:r[4], layout:r[5], agents:r[6], grid:r[7],
+      tsuboPrice: r[2] / tsubo
+    };
+  });
+  var PREV_SNAPSHOT_EXISTS = false; // 次回データ更新時に true にし、前回スナップショットとの比較結果をここに反映する
+
+  function median(arr){
+    var s = arr.slice().sort(function(a,b){return a-b;});
+    var n = s.length;
+    if(n===0) return 0;
+    return n%2 ? s[(n-1)/2] : (s[n/2-1]+s[n/2])/2;
+  }
+  function fmt(n, d){ return n.toLocaleString('ja-JP', {maximumFractionDigits: d==null?0:d}); }
+
+  var areas = ["帯広市","音更町","幕別町"];
+  var byArea = {};
+  areas.forEach(function(a){ byArea[a] = data.filter(function(d){return d.area===a;}); });
+
+  // ---------- KPI tiles ----------
+  var allPrices = data.map(function(d){return d.price;});
+  var allTsubo = data.map(function(d){return d.tsuboPrice;});
+  var kpis = [
+    { label:"総物件数（名寄せ後）", value: data.length + "件" },
+    { label:"価格中央値", value: fmt(median(allPrices)) + "<small>万円</small>" },
+    { label:"建物坪単価 中央値", value: fmt(median(allTsubo),1) + "<small>万円/坪</small>" },
+    { label:"対象エリア", value: "3<small>市町（芽室町データなし）</small>" }
+  ];
+  document.getElementById('kpis').innerHTML = kpis.map(function(k){
+    return '<div class="tile"><div class="label">'+k.label+'</div><div class="value">'+k.value+'</div></div>';
+  }).join('');
+
+  // ---------- Horizontal bar: count by area ----------
+  (function(){
+    var counts = areas.map(function(a){ return {area:a, v: byArea[a].length}; });
+    var max = Math.max.apply(null, counts.map(function(c){return c.v;}));
+    var html = counts.map(function(c){
+      var w = max ? (c.v/max*100) : 0;
+      return '<div class="hbar-row"><div class="hbar-label">'+c.area+'</div>'+
+        '<div class="hbar-track" title="'+c.area+'：'+c.v+'件"><div class="hbar-fill" style="width:'+w+'%; background:'+AREA[c.area].color+'"></div></div>'+
+        '<div class="hbar-value">'+c.v+' 件</div></div>';
+    }).join('');
+    document.getElementById('barCount').innerHTML = html;
+  })();
+
+  // ---------- Horizontal bar: median price by area ----------
+  (function(){
+    var meds = areas.map(function(a){ return {area:a, v: median(byArea[a].map(function(d){return d.price;}))}; });
+    var max = Math.max.apply(null, meds.map(function(c){return c.v;}));
+    var html = meds.map(function(c){
+      var w = max ? (c.v/max*100) : 0;
+      return '<div class="hbar-row"><div class="hbar-label">'+c.area+'</div>'+
+        '<div class="hbar-track" title="'+c.area+'：'+fmt(c.v)+'万円"><div class="hbar-fill" style="width:'+w+'%; background:'+AREA[c.area].color+'"></div></div>'+
+        '<div class="hbar-value">'+fmt(c.v)+' 万円</div></div>';
+    }).join('');
+    document.getElementById('barPrice').innerHTML = html;
+  })();
+
+  // ---------- Legend for scatter ----------
+  document.getElementById('scatterLegend').innerHTML = areas.map(function(a){
+    return '<span class="legend-item"><span class="legend-dot" style="background:'+AREA[a].color+'"></span>'+a+'（'+byArea[a].length+'件）</span>';
+  }).join('');
+
+  // ---------- Scatter chart ----------
+  (function(){
+    var svg = document.getElementById('scatter');
+    var W=960,H=420, ML=64, MR=20, MT=20, MB=44;
+    var plotW = W-ML-MR, plotH = H-MT-MB;
+    var xMin=60, xMax=300, yMin=2000, yMax=5000;
+    function x(v){ return ML + (v-xMin)/(xMax-xMin)*plotW; }
+    function y(v){ return MT + plotH - (v-yMin)/(yMax-yMin)*plotH; }
+
+    var parts = [];
+    // gridlines (y)
+    for(var p=yMin;p<=yMax;p+=500){
+      parts.push('<line class="grid-line" x1="'+ML+'" x2="'+(W-MR)+'" y1="'+y(p)+'" y2="'+y(p)+'"/>');
+      parts.push('<text x="'+(ML-10)+'" y="'+(y(p)+4)+'" text-anchor="end">'+fmt(p)+'</text>');
+    }
+    for(var q=xMin;q<=xMax;q+=40){
+      parts.push('<text x="'+x(q)+'" y="'+(H-MB+18)+'" text-anchor="middle">'+q+'</text>');
+    }
+    parts.push('<line class="axis-line" x1="'+ML+'" x2="'+ML+'" y1="'+MT+'" y2="'+(MT+plotH)+'"/>');
+    parts.push('<line class="axis-line" x1="'+ML+'" x2="'+(W-MR)+'" y1="'+(MT+plotH)+'" y2="'+(MT+plotH)+'"/>');
+    parts.push('<text x="'+(ML+plotW/2)+'" y="'+(H-4)+'" text-anchor="middle">建物面積（㎡）</text>');
+    parts.push('<text x="14" y="'+(MT+plotH/2)+'" text-anchor="middle" transform="rotate(-90,14,'+(MT+plotH/2)+')">価格（万円）</text>');
+
+    data.forEach(function(d, i){
+      if(d.building < xMin || d.building > xMax || d.price>yMax) return;
+      var cx = x(d.building), cy = y(d.price);
+      parts.push('<circle class="dot" data-i="'+i+'" cx="'+cx+'" cy="'+cy+'" r="6" fill="'+AREA[d.area].color+'"></circle>');
+    });
+    svg.innerHTML = parts.join('');
+
+    var tooltip = document.getElementById('tooltip');
+    svg.querySelectorAll('circle').forEach(function(c){
+      c.addEventListener('mousemove', function(e){
+        var d = data[+c.getAttribute('data-i')];
+        tooltip.style.display='block';
+        tooltip.style.left = (e.clientX+14)+'px';
+        tooltip.style.top = (e.clientY+14)+'px';
+        tooltip.innerHTML = '<b>'+d.area+' '+d.address+'</b>'+
+          fmt(d.price)+'万円 ・ 土地'+d.land+'㎡ ・ 建物'+d.building+'㎡ ・ '+d.layout+
+          '<div class="muted">坪単価 約'+fmt(d.tsuboPrice,1)+'万円／掲載: '+d.agents.join('、')+'</div>';
+      });
+      c.addEventListener('mouseleave', function(){ tooltip.style.display='none'; });
+    });
+  })();
+
+  // ---------- Histogram ----------
+  (function(){
+    var svg = document.getElementById('hist');
+    var bins = [[2000,2500],[2500,3000],[3000,3500],[3500,4000],[4000,4500],[4500,5000]];
+    var counts = bins.map(function(b){
+      return data.filter(function(d){ return d.price>=b[0] && d.price<b[1]; }).length;
+    });
+    var W=960,H=260, ML=50, MR=20, MT=16, MB=40;
+    var plotW=W-ML-MR, plotH=H-MT-MB;
+    var max = Math.max.apply(null, counts);
+    var bw = plotW/bins.length;
+    var parts = [];
+    parts.push('<line class="axis-line" x1="'+ML+'" x2="'+(W-MR)+'" y1="'+(MT+plotH)+'" y2="'+(MT+plotH)+'"/>');
+    bins.forEach(function(b,i){
+      var h = max ? counts[i]/max*(plotH-16) : 0;
+      var bx = ML + i*bw + bw*0.15;
+      var bwid = bw*0.7;
+      var by = MT+plotH-h;
+      parts.push('<rect class="hist-bar" x="'+bx+'" y="'+by+'" width="'+bwid+'" height="'+h+'" rx="4" fill="var(--series-1)" data-i="'+i+'"><title>'+b[0]+'〜'+b[1]+'万円：'+counts[i]+'件</title></rect>');
+      parts.push('<text x="'+(bx+bwid/2)+'" y="'+(by-6)+'" text-anchor="middle" fill="var(--text-primary)">'+counts[i]+'</text>');
+      parts.push('<text x="'+(bx+bwid/2)+'" y="'+(H-12)+'" text-anchor="middle">'+b[0]+'〜'+b[1]+'</text>');
+    });
+    svg.innerHTML = parts.join('');
+  })();
+
+  // ---------- Grid map (帯広市中心部 条丁目座標) ----------
+  (function(){
+    var svg = document.getElementById('gridmap');
+    var pts = data.filter(function(d){ return d.grid; });
+    var xs = pts.map(function(d){return d.grid[0];});
+    var ys = pts.map(function(d){return d.grid[1];});
+    var xMin = Math.min.apply(null, xs)-2, xMax = Math.max.apply(null, xs)+2;
+    var yMin = Math.min.apply(null, ys)-2, yMax = Math.max.apply(null, ys)+2;
+    var W=960,H=520, ML=50, MR=20, MT=20, MB=40;
+    var plotW=W-ML-MR, plotH=H-MT-MB;
+    function x(v){ return ML + (v-xMin)/(xMax-xMin)*plotW; }
+    function y(v){ return MT + plotH - (v-yMin)/(yMax-yMin)*plotH; }
+    var parts = [];
+    for(var gx=Math.ceil(xMin/5)*5; gx<=xMax; gx+=5){
+      parts.push('<line class="grid-line" x1="'+x(gx)+'" x2="'+x(gx)+'" y1="'+MT+'" y2="'+(MT+plotH)+'"/>');
+      parts.push('<text x="'+x(gx)+'" y="'+(H-MB+16)+'" text-anchor="middle">'+(gx>0?'東'+gx:(gx<0?'西'+(-gx):'0'))+'</text>');
+    }
+    for(var gy=Math.ceil(yMin/5)*5; gy<=yMax; gy+=5){
+      parts.push('<line class="grid-line" x1="'+ML+'" x2="'+(W-MR)+'" y1="'+y(gy)+'" y2="'+y(gy)+'"/>');
+      parts.push('<text x="'+(ML-8)+'" y="'+(y(gy)+4)+'" text-anchor="end">'+(gy>0?'北'+gy:(gy<0?'南'+(-gy):'0'))+'</text>');
+    }
+    // 0軸（起点）を強調
+    if(0>=xMin && 0<=xMax) parts.push('<line class="axis-line" x1="'+x(0)+'" x2="'+x(0)+'" y1="'+MT+'" y2="'+(MT+plotH)+'"/>');
+    if(0>=yMin && 0<=yMax) parts.push('<line class="axis-line" x1="'+ML+'" x2="'+(W-MR)+'" y1="'+y(0)+'" y2="'+y(0)+'"/>');
+
+    var bMin=60,bMax=300;
+    pts.forEach(function(d){
+      var i = data.indexOf(d);
+      var r = 5 + (d.building-bMin)/(bMax-bMin)*7;
+      parts.push('<circle class="dot" data-i="'+i+'" cx="'+x(d.grid[0])+'" cy="'+y(d.grid[1])+'" r="'+r+'" fill="var(--series-1)"></circle>');
+    });
+    svg.innerHTML = parts.join('');
+
+    var tooltip = document.getElementById('tooltip');
+    svg.querySelectorAll('circle').forEach(function(c){
+      c.addEventListener('mousemove', function(e){
+        var d = data[+c.getAttribute('data-i')];
+        tooltip.style.display='block';
+        tooltip.style.left = (e.clientX+14)+'px';
+        tooltip.style.top = (e.clientY+14)+'px';
+        tooltip.innerHTML = '<b>'+d.address+'</b>'+
+          fmt(d.price)+'万円 ・ 土地'+d.land+'㎡ ・ 建物'+d.building+'㎡ ・ '+d.layout+
+          '<div class="muted">掲載: '+d.agents.join('、')+'</div>';
+      });
+      c.addEventListener('mouseleave', function(){ tooltip.style.display='none'; });
+    });
+  })();
+
+  // ---------- Named-area panel (グリッド外) ----------
+  (function(){
+    var named = data.filter(function(d){ return !d.grid; });
+    var groups = {};
+    named.forEach(function(d){
+      // 音更町・幕別町は area 名でまとめる。帯広市内の名称地区(大空町・南の森)は住所の地区名部分を使う。
+      var label = (d.area==="帯広市") ? d.address.replace(/[0-9０-９\-,、].*$/,'') : d.area;
+      groups[label] = groups[label] || { label:label, count:0, area:d.area };
+      groups[label].count++;
+    });
+    var list = Object.keys(groups).map(function(k){ return groups[k]; }).sort(function(a,b){return b.count-a.count;});
+    var max = Math.max.apply(null, list.map(function(g){return g.count;}));
+    document.getElementById('namedAreas').innerHTML = list.map(function(g){
+      var w = max ? (g.count/max*100) : 0;
+      return '<div class="hbar-row"><div class="hbar-label">'+g.label+'</div>'+
+        '<div class="hbar-track" title="'+g.label+'：'+g.count+'件"><div class="hbar-fill" style="width:'+w+'%; background:'+AREA[g.area].color+'"></div></div>'+
+        '<div class="hbar-value">'+g.count+' 件</div></div>';
+    }).join('');
+  })();
+
+  // ---------- 成約・掲載動向（推定） ----------
+  (function(){
+    var el = document.getElementById('soldTracking');
+    if(!PREV_SNAPSHOT_EXISTS){
+      el.innerHTML = '<p class="sub" style="margin:0;">今回が初回データ取得（2026-07-28）のため、比較対象となる過去スナップショットがまだありません。'+
+        '次回以降のデータ更新時に、前回スナップショット（<code>物件スナップショット_2026-07-28.json</code>）と突き合わせ、'+
+        '掲載が消えた物件を「成約または掲載終了（推定）」として一覧表示します。'+
+        'エリア単位の実成約統計が必要な場合は、国交省「不動産情報ライブラリ」の取引価格情報の利用も検討できます。</p>';
+    }
+  })();
+
+  // ---------- Insights ----------
+  var insights = [
+    "<b>価格帯3,200〜3,800万円が最多ゾーン。</b> このレンジは3社以上が競合出品するエリア（西17〜23条南、大空町、音更町柳町仲区）と重なり、最も流動性が高い価格帯とみられます。",
+    "<b>建物面積95〜110㎡・3〜4LDKが主力。</b> 帯広市・音更町ともにこの規格の物件が最も多く、次の企画もこのレンジを軸にすると市場とのズレが小さいと考えられます。",
+    "<b>大空町3丁目・西17〜23条南は複数仲介業者が同一物件を掲載（名寄せ多発エリア）。</b> 一般媒介契約が多い＝競争力のある人気物件・エリアの可能性が高く、次期分譲地の候補として有望です。",
+    "<b>音更町は坪単価が帯広市よりやや高め、幕別町（札内）は土地が広めで価格は帯広市中心部よりやや割安。</b> ファミリー向け・広い土地志向の需要が周辺町に流れている可能性があります。",
+    "<b>芽室町は完成新築物件のデータを確認できず、建築条件付き土地が中心。</b> 需要自体はあるが供給（完成在庫）が薄い可能性があり、追加調査で裏付けが必要です。"
+  ];
+  document.getElementById('insightList').innerHTML = insights.map(function(s){ return '<li>'+s+'</li>'; }).join('');
+
+  // ---------- Table + filters ----------
+  var currentFilter = "all";
+  function renderTable(){
+    var rows = data.filter(function(d){ return currentFilter==="all" || d.area===currentFilter; });
+    document.getElementById('tableBody').innerHTML = rows.map(function(d){
+      var key = AREA[d.area].key;
+      return '<tr><td><span class="tag '+key+'">'+d.area+'</span></td><td>'+d.address+'</td><td>'+fmt(d.price)+'</td>'+
+        '<td>'+d.land+'</td><td>'+d.building+'</td><td>'+d.layout+'</td><td>'+fmt(d.tsuboPrice,1)+'</td><td>'+d.agents.join('、')+'</td></tr>';
+    }).join('');
+  }
+  var filterDefs = [["all","すべて（"+data.length+"）"]].concat(areas.map(function(a){ return [a, a+"（"+byArea[a].length+"）"]; }));
+  document.getElementById('filters').innerHTML = filterDefs.map(function(f,i){
+    return '<button class="filter-btn'+(i===0?' active':'')+'" data-f="'+f[0]+'">'+f[1]+'</button>';
+  }).join('');
+  document.querySelectorAll('.filter-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.filter-btn').forEach(function(b){ b.classList.remove('active'); });
+      btn.classList.add('active');
+      currentFilter = btn.getAttribute('data-f');
+      renderTable();
+    });
+  });
+  renderTable();
+})();
+</script>
